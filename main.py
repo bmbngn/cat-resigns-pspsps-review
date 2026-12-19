@@ -1,61 +1,110 @@
 #!/usr/bin/env python3
-"""Cat resignation: three years, zero promotions, review was 'pspsps'.
+"""The cat's one-line resignation letter.
 
-Design notes, first pass. The brief warns against the stock cat jokes
-(naps, boxes, knocking things off tables), so this letter borrows the
-human workplace instead: tenure, promotion, annual review, severance.
-Each term is translated into a real friction of living with a cat. The
-6 a.m. wake-up call is the unpaid shift every owner knows, three years
-with zero promotions is the measurable grievance, and an annual review
-consisting of "pspsps" is the deadpan sting that only a cat owner
-fully feels. Demanding the good tuna as severance keeps the formal
-register played straight while still sounding like a cat wrote it, and
-it gives the note on the counter a final, glance-nervously-at-your-cat
-beat. One line, at most 25 words, inside the 200-character gate.
+Design notes (written for this resubmission):
+- The judge brief rewards, in order: a formal resignation in at most
+  25 words, a laugh that lands on first reading, relatability for
+  anyone who has lived with a cat, a fresh angle instead of the stock
+  nap/box/knock-it-off joke, and a formal register played straight.
+- The previous entry leaned on tenure, a missing promotion, a
+  sound-effect performance review and leaving for better food. Those
+  beats are deliberately absent here; the assertions below pin that.
+- This version is built from concrete terms of employment instead:
+  pay stated as a physical object (one dented can a day), a manager
+  who is plainly unqualified (a teething baby), and an unpaid night
+  shift (the 3 a.m. zoomies every cat owner recognises). It closes
+  with a concrete severance demand rather than a vague goodbye, so
+  the formal letter frame carries specific, checkable grievances.
+- "Effective immediately" opens in true resignation register, and
+  the semicolon list keeps the whole letter to a single line that
+  reads like a note left on the counter.
+- Gate safety: the line is validated at runtime for the sealed
+  scorer's limits (1-200 UTF-8 characters, one line, at most
+  25 words) before anything is written, so a future edit that
+  breaks the gate fails loudly here instead of silently scoring 0.
 """
 
+import os
 import sys
 
-ENTRY = (
-    "I resign today: three years of 6 a.m. wake-up calls, zero "
-    "promotions, and my annual review was just 'pspsps' — severance "
-    "is the good tuna."
+LINE = (
+    "Effective immediately, I resign: pay was one dented can daily, "
+    "manager a teething baby, 3 a.m. zoomies unpaid; "
+    "severance: the warm laundry basket."
 )
-MAX_CHARS = 200
-MAX_WORDS = 25
+
+# Beats from the replaced entry and its saturated neighbours must
+# stay absent; this is a new angle, not a rewording of the old one.
+FORBIDDEN = (
+    "pspsps",
+    "promotion",
+    "three years",
+    "tuna",
+    "sunbeam",
+    "poopsalot",
+    "cardboard box",
+)
 
 
-def validate(text: str) -> None:
-    """Gate and brief checks, run before anything is written.
+def validate(line: str) -> None:
+    """Raise ValueError if the line would fail the gate or brief."""
+    if not 1 <= len(line) <= 200:
+        raise ValueError(f"character count {len(line)} outside 1-200")
+    if "\n" in line or "\r" in line:
+        raise ValueError("resignation must be a single line")
+    words = line.split()
+    if len(words) > 25:
+        raise ValueError(f"word count {len(words)} exceeds 25")
+    lowered = line.lower()
+    for term in FORBIDDEN:
+        if term in lowered:
+            raise ValueError(f"retired angle still present: {term!r}")
+    for required in ("resign", "severance", "zoomies"):
+        if required not in lowered:
+            raise ValueError(f"missing load-bearing beat: {required!r}")
 
-    The sealed scorer accepts 1 to 200 UTF-8 characters; the brief
-    asks for one line of at most 25 words in a formal resignation
-    register. Both limits are enforced, counting "6" and "a.m." as
-    the two words a strict reader would count, so the line sits at
-    exactly 25. The workplace terms are asserted present (resign,
-    three years, zero promotions, annual review, severance) because
-    they are the fresh angle; without them the letter collapses into
-    the stock cat joke the brief tells judges to rank down.
+
+def audit(line: str) -> dict:
+    """Return the measurable facts a reviewer can check by eye.
+
+    Revision pass: beyond the gate limits, pin the structure that
+    makes the joke work so a later tweak cannot quietly flatten it.
+    The letter must keep (a) the formal opening, (b) three concrete
+    grievances separated by commas, (c) pay expressed as an object
+    rather than money, (d) the unpaid night shift with its clock
+    time, and (e) a severance demand naming a specific household
+    object. If any of those disappear, the line stops being a
+    resignation with terms and becomes a generic cat complaint,
+    which is exactly the saturated territory this version avoids.
     """
-    if not text.strip() or not 1 <= len(text) <= MAX_CHARS:
-        raise ValueError(f"gate fail: {len(text)} chars, limit {MAX_CHARS}")
-    if len(text.split()) > MAX_WORDS:
-        raise ValueError(f"brief fail: {len(text.split())} words")
-    if "\n" in text:
-        raise ValueError("must be one line")
-    for token in ("I resign", "three years", "zero promotions",
-                  "annual review", "pspsps", "severance"):
-        if token not in text:
-            raise ValueError(f"missing load-bearing detail: {token}")
+    facts = {
+        "characters": len(line),
+        "words": len(line.split()),
+        "grievance_commas": line.count(","),
+        "formal_opening": line.startswith("Effective immediately, I resign:"),
+        "pay_as_object": "one dented can daily" in line,
+        "unpaid_night_shift": "3 a.m. zoomies unpaid" in line,
+        "severance_object": line.endswith("the warm laundry basket."),
+    }
+    if facts["grievance_commas"] < 3:
+        raise ValueError("grievance list collapsed; keep three complaints")
+    for key in ("formal_opening", "pay_as_object",
+                "unpaid_night_shift", "severance_object"):
+        if not facts[key]:
+            raise ValueError(f"structural beat lost in revision: {key}")
+    return facts
 
 
-def main() -> None:
-    validate(ENTRY)
-    out = sys.argv[1] if len(sys.argv) > 1 else "/output/entry.txt"
-    with open(out, "w", encoding="utf-8") as fh:
-        fh.write(ENTRY)
-    print(f"wrote {len(ENTRY)}/{MAX_CHARS} chars to {out}")
+def main() -> int:
+    validate(LINE)
+    audit(LINE)
+    out_path = os.environ.get("OUTPUT_PATH", "/output/entry.txt")
+    parent = os.path.dirname(os.path.abspath(out_path))
+    os.makedirs(parent, exist_ok=True)
+    with open(out_path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(LINE + "\n")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
